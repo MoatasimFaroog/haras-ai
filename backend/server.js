@@ -12,6 +12,7 @@ const cors       = require('cors');
 const cookieParser = require('cookie-parser');
 const morgan     = require('morgan');
 const { z }      = require('zod');
+const { Octokit } = require('@octokit/rest');
 require('dotenv').config();
 
 const app  = express();
@@ -107,6 +108,7 @@ const loginSchema = z.object({
 // — الصفحات —
 app.get('/', (_, res)  => res.sendFile(path.join(publicDir, 'index.html')));
 app.get('/pricing', (_, res)  => res.sendFile(path.join(publicDir, 'pricing.html')));
+app.get('/pull-requests', (_, res)  => res.sendFile(path.join(publicDir, 'pull-requests.html')));
 
 // — تسجيل مستخدم —
 app.post('/api/signup', async (req, res) => {
@@ -179,6 +181,61 @@ app.post('/api/logout', (_, res) => {
 app.get('/api/me', auth, async (req, res) => {
   const q = await client.query(`SELECT id,name,email,role,created_at FROM users WHERE id=$1`, [req.user.id]);
   res.json({ success: true, user: q.rows[0] });
+});
+
+// — قائمة Pull Requests المفتوحة (يتطلب تسجيل دخول) —
+app.get('/api/github/pull-requests', auth, async (req, res) => {
+  try {
+    const githubToken = process.env.GITHUB_TOKEN;
+    if (!githubToken) {
+      return res.status(503).json({ 
+        success: false, 
+        message: 'خدمة GitHub غير متاحة حالياً - لم يتم تكوين رمز الوصول' 
+      });
+    }
+
+    const octokit = new Octokit({ auth: githubToken });
+    
+    // Get authenticated user
+    const { data: user } = await octokit.users.getAuthenticated();
+    
+    // Search for open pull requests authored by the authenticated user
+    const { data: searchResults } = await octokit.search.issuesAndPullRequests({
+      q: `is:pr is:open author:${user.login} sort:updated-desc`,
+      per_page: 10,
+    });
+
+    const pullRequests = searchResults.items.map(pr => ({
+      id: pr.id,
+      number: pr.number,
+      title: pr.title,
+      url: pr.html_url,
+      repository: pr.repository_url.split('/').slice(-2).join('/'),
+      created_at: pr.created_at,
+      updated_at: pr.updated_at,
+      state: pr.state,
+      draft: pr.draft || false,
+    }));
+
+    res.json({ 
+      success: true, 
+      pull_requests: pullRequests,
+      count: pullRequests.length,
+      user: user.login
+    });
+  } catch (err) {
+    console.error('GitHub API Error:', err);
+    if (err.status === 401) {
+      return res.status(401).json({ 
+        success: false, 
+        message: 'رمز GitHub غير صالح أو منتهي الصلاحية' 
+      });
+    }
+    res.status(500).json({ 
+      success: false, 
+      message: 'خطأ في الاتصال بـ GitHub API' 
+    });
+  }
 });
 
 // — نقطة الحالة (health check) —
