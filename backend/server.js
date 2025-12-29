@@ -199,9 +199,12 @@ app.get('/api/github/pull-requests', auth, async (req, res) => {
     // Get authenticated user
     const { data: user } = await octokit.users.getAuthenticated();
     
+    // Sanitize username to prevent injection
+    const safeUsername = user.login.replace(/[^a-zA-Z0-9-]/g, '');
+    
     // Search for open pull requests authored by the authenticated user
     const { data: searchResults } = await octokit.search.issuesAndPullRequests({
-      q: `is:pr is:open author:${user.login} sort:updated-desc`,
+      q: `is:pr is:open author:${safeUsername} sort:updated-desc`,
       per_page: 10,
     });
 
@@ -210,7 +213,7 @@ app.get('/api/github/pull-requests', auth, async (req, res) => {
       number: pr.number,
       title: pr.title,
       url: pr.html_url,
-      repository: pr.repository_url.split('/').slice(-2).join('/'),
+      repository: pr.repository?.full_name || 'Unknown',
       created_at: pr.created_at,
       updated_at: pr.updated_at,
       state: pr.state,
