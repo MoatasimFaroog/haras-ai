@@ -6,7 +6,16 @@
   "main": "backend/server.js",
   "scripts": {
     "start": "node backend/server.js",
-    "dev": "NODE_ENV=development node backend/server.js"
+    "dev": "NODE_ENV=development node backend/server.js",
+    "build:exe": "pkg . --targets node18-win-x64 --output dist/haras-ai-windows.exe",
+    "build:all": "pkg . --targets node18-win-x64,node18-macos-x64,node18-linux-x64 --out-path dist"
+  },
+  "bin": "backend/server.js",
+  "pkg": {
+    "assets": [
+      "public/**/*"
+    ],
+    "outputPath": "dist"
   },
   "dependencies": {
     "@octokit/rest": "^22.0.1",
@@ -22,5 +31,8 @@
     "morgan": "^1.10.0",
     "pg": "^8.11.5",
     "zod": "^3.23.8"
+  },
+  "devDependencies": {
+    "pkg": "^5.8.1"
   }
 }
